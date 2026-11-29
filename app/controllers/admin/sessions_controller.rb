@@ -46,7 +46,7 @@ class Admin::SessionsController < ApplicationController
     # generate session code
     session_code = SecureRandom.hex(4).downcase
 
-    session = Session.new(session_params.merge(session_creator_id: creator_id, client_id: client.id, session_date: Date.today, session_code: session_code))
+    session = Session.new(session_params.merge(session_creator_id: creator_id, client_id: client.id, session_code: session_code))
     Pos::AssignSessionCycle.apply_to_new(session)
 
     begin

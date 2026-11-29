@@ -36,7 +36,7 @@ class Pos::SessionsController < ApplicationController
     # generate session code
     session_code = SecureRandom.hex(4).downcase
 
-    session = Session.new(session_params.merge(session_creator_id: creator_id, client_id: client.id, session_date: Date.today, session_code: session_code))
+    session = Session.new(session_params.merge(session_creator_id: creator_id, client_id: client.id, session_code: session_code))
     Pos::AssignSessionCycle.apply_to_new(session)
 
     begin
@@ -301,8 +301,14 @@ class Pos::SessionsController < ApplicationController
       return
     end
     
+    previous_date = session.session_date
+    starting = params.key?(:start_time) && session.start_time.blank?
+
     session.start_time = params[:start_time] if params.key?(:start_time)
     session.end_time = params[:end_time] if params.key?(:end_time)
+
+    # Sessions have no session_date until they are started.
+    session.session_date = Time.current if starting && session.start_time.present?
 
     if session.start_time.present? && session.end_time.present?
       session.duration = (session.end_time - session.start_time).to_i
@@ -317,6 +323,7 @@ class Pos::SessionsController < ApplicationController
     session.session_history = history
 
     if session.save
+      refresh_account_summaries(previous_date, session.session_date) if session.saved_change_to_session_date?
       render json: session_json(session), status: :ok
     else
       render json: { errors: session.errors.full_messages }, status: :unprocessable_entity
