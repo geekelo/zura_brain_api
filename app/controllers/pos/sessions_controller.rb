@@ -20,6 +20,27 @@ class Pos::SessionsController < ApplicationController
       end
       sessions = sessions.where(client: client)
     end
+
+    # ?no_date=true            → sessions that were never started (session_date is null)
+    # ?from=ISO8601&to=ISO8601 → session_date in [from, to)  (front desk sends its local day)
+    # ?date=YYYY-MM-DD         → that calendar day in the app time zone
+    if ActiveModel::Type::Boolean.new.cast(params[:no_date])
+      sessions = sessions.where(session_date: nil)
+    elsif params[:from].present? || params[:to].present? || params[:date].present?
+      from, to = session_date_bounds
+      if from.nil? && to.nil?
+        render json: { error: "Invalid date. Use date=YYYY-MM-DD or from/to as ISO 8601." }, status: :unprocessable_entity
+        return
+      end
+      sessions = sessions.where("sessions.session_date >= ?", from) if from
+      sessions = sessions.where("sessions.session_date < ?", to) if to
+    end
+
+    # ?session_code=abcd1234 → exact match, else prefix match when 4+ characters
+    if params[:session_code].present?
+      sessions = filter_by_session_code(sessions, params[:session_code])
+    end
+
     render json: sessions.map { |session_record| session_json(session_record) }, status: :ok
   end
 
@@ -456,6 +477,31 @@ class Pos::SessionsController < ApplicationController
       Pos::UpdateClientSupportSummary.call(month: month, year: year)
       Pos::UpdateStakesAccountSummary.call(month: month, year: year)
     end
+  end
+
+  # [from, to) bounds for the session_date filter. Returns [nil, nil] when the input is invalid.
+  def session_date_bounds
+    if params[:date].present?
+      day = Date.iso8601(params[:date].to_s).in_time_zone
+      return [day.beginning_of_day, day.beginning_of_day + 1.day]
+    end
+
+    from = params[:from].present? ? Time.iso8601(params[:from].to_s) : nil
+    to = params[:to].present? ? Time.iso8601(params[:to].to_s) : nil
+    [from, to]
+  rescue ArgumentError
+    [nil, nil]
+  end
+
+  def filter_by_session_code(sessions, raw_code)
+    code = raw_code.to_s.strip.downcase
+    return sessions.none if code.blank?
+
+    exact = sessions.where("LOWER(sessions.session_code) = ?", code)
+    return exact if exact.exists?
+    return sessions.none if code.length < 4
+
+    sessions.where("LOWER(sessions.session_code) LIKE ?", "#{Session.sanitize_sql_like(code)}%")
   end
 
   def find_client_by_phone(phone)
