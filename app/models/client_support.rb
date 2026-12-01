@@ -1,4 +1,6 @@
 class ClientSupport < ApplicationRecord
+  include TimestampsFromSession
+
   self.inheritance_column = :_type_disabled
 
   TYPES = %w[payin payout].freeze

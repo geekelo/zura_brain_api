@@ -1,4 +1,6 @@
 class SessionTherapist < ApplicationRecord
+  include TimestampsFromSession
+
   belongs_to :session
   belongs_to :therapist
   has_many :tech_payins_payouts, dependent: :destroy

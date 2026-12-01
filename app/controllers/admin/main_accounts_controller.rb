@@ -29,8 +29,8 @@ class Admin::MainAccountsController < ApplicationController
 
   def other_income_records
     records = ClientSupport.where(settled: true, account_type: "main", type: "payin").includes(session: :client)
-    records = records.where(updated_at: period) if period
-    records.order(updated_at: :desc)
+    records = records.where(created_at: period) if period
+    records.order(created_at: :desc)
   end
 
   def expense_json(expense)
@@ -51,7 +51,7 @@ class Admin::MainAccountsController < ApplicationController
       "client_name" => support.session&.client&.name,
       "client_phone" => support.session&.client&.phone,
       "session_code" => support.session&.session_code,
-      "created_at" => support.updated_at&.utc&.iso8601(0)
+      "created_at" => support.created_at&.utc&.iso8601(0)
     }
   end
 
@@ -79,7 +79,7 @@ class Admin::MainAccountsController < ApplicationController
     return 0.to_d if month.blank? || year.blank?
 
     range = Date.new(year.to_i, month.to_i, 1).in_time_zone.all_month
-    ClientSupport.where(settled: true, account_type: "main", type: "payin", updated_at: range).sum(:amount).to_d
+    ClientSupport.where(settled: true, account_type: "main", type: "payin", created_at: range).sum(:amount).to_d
   end
 
   def money_sum(records)

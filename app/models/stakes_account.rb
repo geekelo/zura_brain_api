@@ -1,4 +1,6 @@
 class StakesAccount < ApplicationRecord
+  include TimestampsFromSession
+
   belongs_to :session
 
   validates :amount, presence: true, numericality: { greater_than: 0 }

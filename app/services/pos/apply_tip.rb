@@ -14,44 +14,45 @@ module Pos
       extra_account_amount = @tip_amount / 2
       extra_amount = extra_account_amount * BigDecimal("0.8")
       tech_amount = extra_account_amount * BigDecimal("0.2")
+      stamp = @session_therapist.session.session_date || Time.current
 
       extra_account = nil
       tech_account = nil
+      periods = [[stamp.month, stamp.year]]
 
       ActiveRecord::Base.transaction do
         @session_therapist.update!(
           tip_amount: @tip_amount,
-          tip_balance: therapist_share
+          tip_balance: therapist_share,
+          created_at: stamp
         )
 
         tip_name = "Tip for #{@session_therapist.therapist.work_name}"
         extra_account = ExtraAccount.find_or_initialize_by(session_therapist: @session_therapist, type: "payin")
-        extra_account.update!(amount: extra_amount, description: tip_name)
+        periods << [extra_account.created_at.month, extra_account.created_at.year] if extra_account.created_at
+        extra_account.update!(amount: extra_amount, description: tip_name, created_at: stamp)
 
         tech_account = extra_account.tech_payins_payout
         tech_account ||= TechPayinsPayout.find_or_initialize_by(session_therapist: @session_therapist, type: "payin")
+        periods << [tech_account.created_at.month, tech_account.created_at.year] if tech_account.created_at
         tech_account.update!(
           extra_account: extra_account,
           session_therapist: @session_therapist,
           type: "payin",
           amount: tech_amount,
-          description: tip_name
+          description: tip_name,
+          created_at: stamp
         )
 
-        occurred_on = @session_therapist.session.session_date || Time.current
         Pos::UpdateTherapistAccount.call(
           therapist: @session_therapist.therapist,
-          month: occurred_on.month,
-          year: occurred_on.year
+          month: stamp.month,
+          year: stamp.year
         )
-        Pos::UpdateTechAccountSummary.call(
-          month: tech_account.created_at.month,
-          year: tech_account.created_at.year
-        )
-        Pos::UpdateExtraAccountSummary.call(
-          month: extra_account.created_at.month,
-          year: extra_account.created_at.year
-        )
+        periods.uniq.each do |month, year|
+          Pos::UpdateTechAccountSummary.call(month: month, year: year)
+          Pos::UpdateExtraAccountSummary.call(month: month, year: year)
+        end
       end
 
       {

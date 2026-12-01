@@ -1,4 +1,6 @@
 class ExtraAccount < ApplicationRecord
+  include TimestampsFromSession
+
   self.inheritance_column = :_type_disabled
 
   belongs_to :session_therapist, optional: true

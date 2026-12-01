@@ -34,6 +34,7 @@ class Session < ApplicationRecord
   scope :by_cycle, -> { order(:cycle, :cycle_length) }
 
   after_commit :sync_stakes_account, on: [:create, :update]
+  after_commit :sync_record_timestamps_from_session_date, on: [:create, :update]
 
   def as_json(options = nil)
     options = (options || {}).deep_dup
@@ -60,6 +61,14 @@ class Session < ApplicationRecord
     return unless previously_new_record? || saved_change_to_amount?
 
     Pos::SyncStakesAccount.call(self)
+  end
+
+  def sync_record_timestamps_from_session_date
+    return if session_date.blank?
+    return unless previously_new_record? || saved_change_to_session_date?
+
+    previous = saved_change_to_session_date? ? attribute_before_last_save(:session_date) : nil
+    Pos::SyncSessionRecordTimestamps.call(session: self, previous_date: previous)
   end
 
   public

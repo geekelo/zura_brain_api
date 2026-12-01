@@ -1,4 +1,6 @@
 class Dispute < ApplicationRecord
+  include TimestampsFromSession
+
   belongs_to :session
   has_many :dispute_therapists, dependent: :destroy
   has_many :assigned_staff, through: :dispute_therapists, source: :therapist
