@@ -1,12 +1,13 @@
 module Pos
   class SettleClientSupports
-    def self.call(ids:, description:)
-      new(ids, description).call
+    def self.call(ids:, description:, account_type: nil)
+      new(ids, description, account_type).call
     end
 
-    def initialize(ids, description)
+    def initialize(ids, description, account_type = nil)
       @ids = Array(ids).map(&:to_i).uniq
       @description = description.to_s.strip
+      @account_type = normalize_account_type(account_type)
     end
 
     def call
@@ -17,7 +18,11 @@ module Pos
       entry = nil
       ActiveRecord::Base.transaction do
         entry = create_entry(supports)
-        supports.each { |support| support.update!(settled: true) }
+        supports.each do |support|
+          attrs = { settled: true }
+          attrs[:account_type] = resolved_account_type(supports) if support.account_type.blank?
+          support.update!(attrs)
+        end
       end
 
       refresh(supports, entry)
@@ -32,8 +37,15 @@ module Pos
       return "Description is required" if @description.blank?
       return "Client support is settled" if supports.any?(&:settled?)
       return "Client supports must share one type" if supports.map(&:type).uniq.size != 1
-      return "Client supports must share one account type" if supports.map(&:account_type).uniq.size != 1
-      return "Account type is required" if supports.first.account_type.blank?
+
+      account_types = supports.map { |support| support.account_type.presence }.uniq
+      present_types = account_types.compact
+      return "Client supports must share one account type" if present_types.size > 1
+      return "Account type is required" if present_types.empty? && @account_type.blank?
+      if present_types.any? && @account_type.present? && present_types.first != @account_type
+        return "Account type does not match the selected client supports"
+      end
+      return "Account type is invalid" if @account_type.present? && !ClientSupport::ACCOUNT_TYPES.include?(@account_type)
 
       nil
     end
@@ -44,7 +56,7 @@ module Pos
 
     def create_entry(supports)
       amount = supports.sum { |support| support.amount.to_d }
-      account_type = supports.first.account_type
+      account_type = resolved_account_type(supports)
       entry_type = supports.first.type
 
       if account_type == "extra"
@@ -52,6 +64,16 @@ module Pos
       else
         MainAccountExpense.create!(amount: amount, type: entry_type, description: @description)
       end
+    end
+
+    def resolved_account_type(supports)
+      supports.map { |support| support.account_type.presence }.compact.first || @account_type
+    end
+
+    def normalize_account_type(value)
+      text = value.to_s.strip.downcase
+      text = "extra" if text == "extra account"
+      text.presence
     end
 
     def refresh(supports, entry)

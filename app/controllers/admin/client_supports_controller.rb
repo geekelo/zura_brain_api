@@ -71,7 +71,8 @@ class Admin::ClientSupportsController < ApplicationController
   def settle
     result = Pos::SettleClientSupports.call(
       ids: params[:client_support_ids],
-      description: params[:description]
+      description: params[:description],
+      account_type: params[:account_type]
     )
     if result[:error]
       render json: { error: result[:error] }, status: result[:status]
