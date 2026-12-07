@@ -32,13 +32,18 @@ module Pos
       body = body.deep_stringify_keys if body.respond_to?(:deep_stringify_keys)
       data = body["data"] || {}
 
-      raise Error, "Upload failed" unless response.success? && body["success"]
+      unless response.success? && body["success"]
+        message = body.dig("error", "message").presence || body["status_txt"].presence || "Upload failed"
+        raise Error, message
+      end
 
       {
         img_url: data["url"],
         del_url: data["delete_url"],
         date_time: Time.current.iso8601
       }
+    rescue Faraday::Error => error
+      raise Error, "Upload failed: #{error.message}"
     end
 
     private
