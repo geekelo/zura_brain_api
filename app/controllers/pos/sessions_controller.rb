@@ -70,7 +70,7 @@ class Pos::SessionsController < ApplicationController
       return
     end
 
-    Pos::AssignSessionCycle.sync_client(client) unless session.off_cycle
+    Pos::AssignSessionCycle.sync_client(client, session: session) unless session.off_cycle
     refresh_account_summaries(session.session_date)
     render json: session_json(session), status: :created
   end

@@ -17,7 +17,7 @@ module Pos
       cycle = 1
       length = numbered_lengths.first
 
-      client.sessions.order(:session_date, :id).each do |session|
+      client.sessions.order(chronological_order).each do |session|
         if session.off_cycle
           session.update!(cycle: reflected_cycle, cycle_length: nil)
           next
@@ -31,9 +31,15 @@ module Pos
       sync_client(client)
     end
 
-    def self.sync_client(client)
-      latest = latest_session(client)
-      client.update!(cycle: latest&.cycle, cycle_length: latest&.cycle_length)
+    # Pass `session:` after create so the client advances from that row even when
+    # session_date is still null and would lose a "latest by session_date" query.
+    def self.sync_client(client, session: nil)
+      source = if session && !session.off_cycle
+        session
+      else
+        latest_session(client)
+      end
+      client.update!(cycle: source&.cycle, cycle_length: source&.cycle_length)
     end
 
     def self.next_for(client)
@@ -69,7 +75,19 @@ module Pos
     end
 
     def self.latest_session(client)
-      client.sessions.where(off_cycle: false).order(session_date: :desc, id: :desc).first
+      client.sessions.where(off_cycle: false).order(chronological_order(direction: :desc)).first
+    end
+
+    # Prefer session_date; use created_at only when session_date is null.
+    def self.chronological_order(direction: :asc)
+      dir = direction.to_s.downcase == "desc" ? "DESC" : "ASC"
+      Arel.sql(<<~SQL.squish)
+        CASE
+          WHEN sessions.session_date IS NULL THEN sessions.created_at
+          ELSE sessions.session_date
+        END #{dir},
+        sessions.id #{dir}
+      SQL
     end
   end
 end
