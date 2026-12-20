@@ -17,7 +17,7 @@ module Pos
         account_type: "main",
         type: "payin",
         created_at: period
-      ).sum(:amount).to_d
+      ).sum(:amount).to_d + MainAccountExpense.where(created_at: period, type: "payin").sum(:amount).to_d
       total_main_account_outflow = MainAccountExpense.where(created_at: period, type: [nil, "payout"]).sum(:amount).to_d
       balance = total_session_inflow + total_lunez_inflow + total_other_income - total_main_account_outflow
 

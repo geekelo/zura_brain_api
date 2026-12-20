@@ -46,6 +46,7 @@ class Session < ApplicationRecord
 
   before_create :generate_session_code
   before_create :initialize_comments
+  before_save :clear_cycle_length_when_off_cycle
 
   private
 
@@ -55,6 +56,10 @@ class Session < ApplicationRecord
 
   def initialize_comments
     self.comments = [] if comments.blank?
+  end
+
+  def clear_cycle_length_when_off_cycle
+    self.cycle_length = nil if off_cycle?
   end
 
   def sync_stakes_account

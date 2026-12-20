@@ -6,15 +6,21 @@ class Admin::MainAccountsController < ApplicationController
     end
 
     expenses = expense_records.select { |expense| expense.type.nil? || expense.type == "payout" }
+    payin_entries = expense_records.select { |expense| expense.type == "payin" }
     other_income = other_income_records
+
+    combined_income = (
+      other_income.map { |support| income_json(support) } +
+      payin_entries.map { |entry| payin_json(entry) }
+    ).sort_by { |row| row["created_at"].to_s }.reverse
 
     render json: {
       "expenses" => expenses.map { |expense| expense_json(expense) },
-      "other_income" => other_income.map { |support| income_json(support) },
+      "other_income" => combined_income,
       "summaries" => summaries,
       "totals" => {
         "expenses" => money_sum(expenses),
-        "other_income" => money_sum(other_income)
+        "other_income" => money_sum(other_income) + money_sum(payin_entries)
       }
     }, status: :ok
   end
@@ -55,6 +61,18 @@ class Admin::MainAccountsController < ApplicationController
     }
   end
 
+  def payin_json(entry)
+    {
+      "id" => "main-#{entry.id}",
+      "description" => entry.description,
+      "amount" => entry.amount,
+      "client_name" => nil,
+      "client_phone" => nil,
+      "session_code" => nil,
+      "created_at" => entry.created_at&.utc&.iso8601(0)
+    }
+  end
+
   def summaries
     if period
       [summary_json(Pos::UpdateMainAccount.call(month: params[:month], year: params[:year]))]
@@ -79,7 +97,8 @@ class Admin::MainAccountsController < ApplicationController
     return 0.to_d if month.blank? || year.blank?
 
     range = Date.new(year.to_i, month.to_i, 1).in_time_zone.all_month
-    ClientSupport.where(settled: true, account_type: "main", type: "payin", created_at: range).sum(:amount).to_d
+    ClientSupport.where(settled: true, account_type: "main", type: "payin", created_at: range).sum(:amount).to_d +
+      MainAccountExpense.where(type: "payin", created_at: range).sum(:amount).to_d
   end
 
   def money_sum(records)

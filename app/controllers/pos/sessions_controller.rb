@@ -70,7 +70,7 @@ class Pos::SessionsController < ApplicationController
       return
     end
 
-    Pos::AssignSessionCycle.sync_client(client, session: session) unless session.off_cycle
+    Pos::AssignSessionCycle.sync_client(client, session: session)
     refresh_account_summaries(session.session_date)
     render json: session_json(session), status: :created
   end
@@ -94,16 +94,20 @@ class Pos::SessionsController < ApplicationController
     end
 
     previous_date = session.session_date
+    off_cycle_changed = false
     begin
       ActiveRecord::Base.transaction do
         session.update!(session_update_params)
+        off_cycle_changed = session.saved_change_to_off_cycle?
         upsert_client_support!(session)
+        Pos::AssignSessionCycle.readjust(session.client) if off_cycle_changed || (session.off_cycle? && session.cycle_length.present?)
       end
     rescue ActiveRecord::RecordInvalid => e
       render json: { errors: e.record.errors.full_messages }, status: :unprocessable_entity
       return
     end
 
+    session.reload if off_cycle_changed
     refresh_account_summaries(previous_date, session.session_date)
     render json: session_json(session), status: :ok
   end
@@ -454,7 +458,8 @@ class Pos::SessionsController < ApplicationController
       :session_type,
       :massage_type,
       :start_time,
-      :end_time
+      :end_time,
+      :off_cycle
     )
   end
 

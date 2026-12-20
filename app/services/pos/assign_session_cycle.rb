@@ -2,7 +2,8 @@ module Pos
   class AssignSessionCycle
     def self.apply_to_new(session)
       if session.off_cycle
-        session.cycle = session.client.cycle.presence || 1
+        latest = latest_session(session.client)
+        session.cycle = latest&.cycle || session.client.cycle.presence || 1
         session.cycle_length = nil
         return
       end

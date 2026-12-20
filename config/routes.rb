@@ -31,6 +31,7 @@ Rails.application.routes.draw do
     match "admin_notes/:admin_note_id", to: "admin_notes#update", via: [:patch, :put]
     delete "admin_notes/:an", to: "admin_notes#destroy"
 
+    post "payment_methods/settle", to: "payment_methods#settle"
     resources :payment_methods, only: [:create, :update, :destroy] do
       member do
         post :receipt, action: :upload_receipt
@@ -58,6 +59,7 @@ Rails.application.routes.draw do
     resources :client_supports, only: [:index, :create, :update, :destroy]
     post "stakes_accounts/settle", to: "stakes_accounts#settle"
     resources :stakes_accounts, only: [:index, :create, :update, :destroy]
+    post "sanctions/settle", to: "sanctions#settle"
     resources :sanctions, only: [:index, :create, :update, :destroy]
 
     get "disputes", to: "disputes#index"

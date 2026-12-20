@@ -56,12 +56,38 @@ class Admin::SanctionsController < ApplicationController
     sanction = set_sanction
     return if sanction.nil?
 
+    if sanction.settled?
+      render json: { error: "Sanction is settled" }, status: :unprocessable_entity
+      return
+    end
+
     therapist = sanction.therapist
     created_at = sanction.created_at
     refresh_therapist_account(therapist, created_at, exclude_sanction: sanction)
     sanction.destroy
     Pos::UpdateSanctionsSummary.call(month: created_at.month, year: created_at.year)
     render json: { message: "Sanction deleted successfully" }, status: :ok
+  end
+
+  def settle
+    result = Pos::SettleSanctions.call(
+      ids: params[:sanction_ids],
+      description: params[:description],
+      account_type: params[:account_type]
+    )
+    if result[:error]
+      render json: { error: result[:error] }, status: result[:status]
+      return
+    end
+
+    entry = result[:entry]
+    render json: {
+      "description" => entry.description,
+      "amount" => entry.amount,
+      "type" => entry.type,
+      "account_type" => result[:account_type],
+      "sanctions" => result[:sanctions].map { |sanction| sanction_json(sanction.reload) }
+    }, status: :ok
   end
 
   private
@@ -72,6 +98,8 @@ class Admin::SanctionsController < ApplicationController
       "description" => sanction.description,
       "amount" => sanction.amount,
       "type" => sanction.type,
+      "settled" => sanction.settled,
+      "account_type" => sanction.account_type,
       "therapist_name" => sanction.therapist&.work_name,
       "therapist_code" => sanction.therapist&.code,
       "non_therapist" => sanction.non_therapist,

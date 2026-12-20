@@ -1,4 +1,30 @@
 class Admin::PaymentMethodsController < ApplicationController
+  def settle
+    unless AdminCode.matches?(params[:tc])
+      render json: { error: "Not authorized" }, status: :unauthorized
+      return
+    end
+
+    result = Pos::SettlePaymentMethods.call(
+      ids: params[:payment_method_ids],
+      account_type: params[:account_type],
+      description: params[:description]
+    )
+    if result[:error]
+      render json: { error: result[:error] }, status: result[:status]
+      return
+    end
+
+    entry = result[:entry]
+    render json: {
+      "description" => entry.description,
+      "amount" => entry.amount,
+      "account_type" => result[:account_type],
+      "count" => result[:payments].size,
+      "payment_methods" => result[:payments]
+    }, status: :ok
+  end
+
   def create
     session = set_session
     return if session.nil?
